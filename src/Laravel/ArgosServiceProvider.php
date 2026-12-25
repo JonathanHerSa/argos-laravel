@@ -90,21 +90,25 @@ class ArgosServiceProvider extends ServiceProvider
         ) {
             return false;
         }
-        // A hand-copied emitter still in the app would report everything twice.
-        foreach ((array) $config->get('argos.legacy_classes') as $class) {
-            if (class_exists($class)) {
-                $this->app->make('log')->warning('Argos: package off, hand-copied emitter still present ('.$class.')');
+        return true;
+    }
 
-                return false;
+    /** Whether the app still carries its own emitter. Then only what it does not send may run. */
+    private function alongside(): bool
+    {
+        foreach ((array) $this->app['config']->get('argos.legacy_classes') as $class) {
+            if (class_exists($class)) {
+                return true;
             }
         }
 
-        return true;
+        return false;
     }
 
     private function hook(Argos $argos): void
     {
-        $argos->boot();
+        $alongside = $this->alongside();
+        $argos->boot($alongside);
 
         if ($this->app->bound(Kernel::class)) {
             $kernel = $this->app->make(Kernel::class);
@@ -122,7 +126,7 @@ class ArgosServiceProvider extends ServiceProvider
             $argos->dispatchPending();
         });
 
-        if ($this->app['config']->get('argos.schedule')) {
+        if (! $alongside && $this->app['config']->get('argos.schedule')) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('argos:flush')->everyMinute()->withoutOverlapping(10);
             });

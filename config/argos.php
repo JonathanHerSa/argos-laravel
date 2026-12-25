@@ -29,7 +29,7 @@ return [
     // Atributo del usuario que se manda como id (vacío = getAuthIdentifier()).
     'user_id_attribute' => env('ARGOS_USER_ID_ATTRIBUTE'),
 
-    // Si alguna de estas clases existe, el paquete se queda apagado para no reportar dos veces.
+    // Si alguna de estas clases existe, solo corren los colectores marcados `alongside`, para no reportar dos veces.
     'legacy_classes' => [
         'App\\Services\\Argos\\ArgosClient',
         'App\\Support\\Argos\\ArgosClient',
@@ -58,6 +58,7 @@ return [
         // Los pasos de cada petición. Apagado hasta que Argos reciba trazas.
         'traces' => [
             'class' => TracesCollector::class,
+            'alongside' => true,           // puede convivir con un emisor hecho a mano
             'enabled' => env('ARGOS_TRACES', false),
             'slow_ms' => env('ARGOS_TRACES_SLOW_MS', 500),
             'sample_rate' => env('ARGOS_TRACES_SAMPLE_RATE', 0.05),

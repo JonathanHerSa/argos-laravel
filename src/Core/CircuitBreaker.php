@@ -21,7 +21,7 @@ final class CircuitBreaker
     public function isOpen(): bool
     {
         try {
-            return $this->store->get('argos:circuit:open') !== null;
+            return $this->store->get('argos:sdk:circuit:open') !== null;
         } catch (\Throwable $e) {
             return false;
         }
@@ -30,14 +30,14 @@ final class CircuitBreaker
     public function failure(): void
     {
         try {
-            $count = (int) $this->store->get('argos:circuit:failures') + 1;
+            $count = (int) $this->store->get('argos:sdk:circuit:failures') + 1;
             if ($count >= $this->failures) {
-                $this->store->put('argos:circuit:open', 1, $this->cooldown);
-                $this->store->forget('argos:circuit:failures');
+                $this->store->put('argos:sdk:circuit:open', 1, $this->cooldown);
+                $this->store->forget('argos:sdk:circuit:failures');
 
                 return;
             }
-            $this->store->put('argos:circuit:failures', $count, 600);
+            $this->store->put('argos:sdk:circuit:failures', $count, 600);
         } catch (\Throwable $e) {
         }
     }
@@ -45,7 +45,7 @@ final class CircuitBreaker
     public function success(): void
     {
         try {
-            $this->store->forget('argos:circuit:failures');
+            $this->store->forget('argos:sdk:circuit:failures');
         } catch (\Throwable $e) {
         }
     }

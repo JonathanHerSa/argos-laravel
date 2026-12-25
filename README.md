@@ -147,7 +147,9 @@ La versión del SDK viaja solo en cabeceras: `User-Agent: argos-laravel/<versió
 
 ## Migrar desde un emisor copiado a mano
 
-Mientras existan `App\Services\Argos\ArgosClient`, `App\Support\Argos\ArgosClient` o `App\Support\Argos`, **el paquete se queda apagado** (lo anota en el log y `argos:test` lo dice) para no reportar dos veces. En un mismo cambio:
+Mientras existan `App\Services\Argos\ArgosClient`, `App\Support\Argos\ArgosClient` o `App\Support\Argos`, **el paquete solo manda trazas** (lo demás lo sigue mandando ese emisor) para no reportar dos veces. Así se pueden
+sumar las trazas sin tocar lo que ya funciona: instala el paquete y define `ARGOS_TRACES=true`. Para reemplazar el
+emisor, en un mismo cambio:
 
 1. `composer require` del paquete.
 2. Borrar el emisor: servicios o `Support/Argos`, middleware, job de envío, provider, comandos `argos:*`, `config/argos.php` y sus pruebas.

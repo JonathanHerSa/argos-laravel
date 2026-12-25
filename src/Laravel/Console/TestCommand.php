@@ -40,11 +40,6 @@ final class TestCommand extends Command
 
     private function reason(Argos $argos): string
     {
-        $legacy = array_filter((array) $argos->config('legacy_classes'), 'class_exists');
-        if ($legacy !== []) {
-            return 'sigue presente el emisor copiado a mano ('.implode(', ', $legacy).').';
-        }
-
         return 'faltan ARGOS_URL o ARGOS_INGEST_TOKEN, o ARGOS_ENABLED=false.';
     }
 }

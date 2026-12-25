@@ -35,12 +35,15 @@ final class Argos
     }
 
     /** Called by the service provider when the SDK is on. */
-    public function boot(): void
+    public function boot(bool $alongside = false): void
     {
         $this->active = true;
         foreach ((array) $this->config('collectors') as $options) {
-            $this->safely(function () use ($options): void {
+            $this->safely(function () use ($options, $alongside): void {
                 if (! is_array($options) || empty($options['enabled']) || empty($options['class'])) {
+                    return;
+                }
+                if ($alongside && empty($options['alongside'])) {
                     return;
                 }
                 $collector = $this->app->make($options['class']);

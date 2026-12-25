@@ -35,10 +35,10 @@ final class TracesCollector implements Collector, ObservesRequests
         $events = $argos->app()['events'];
         $events->listen(QueryExecuted::class, function (QueryExecuted $query): void {
             $this->argos->safely(function () use ($query): void {
-                $sql = Sanitizer::sql($query->sql, (string) $query->connection->getDriverName(), self::SQL_MAX);
-                $this->step(strtok($sql, ' ').' '.$query->connectionName, (float) $query->time, false, [
+                // Cleaned only if the trace is sent: most requests are thrown away.
+                $this->step(strtok(ltrim($query->sql), ' ').' '.$query->connectionName, (float) $query->time, false, [
                     'db.system' => (string) $query->connection->getDriverName(),
-                    'db.statement' => $sql,
+                    'db.statement' => $query->sql,
                 ]);
             });
         });
@@ -90,6 +90,9 @@ final class TracesCollector implements Collector, ObservesRequests
             'http.response.status_code' => (string) $status,
         ])];
         foreach ($steps as $step) {
+            if (isset($step['attributes']['db.statement'])) {
+                $step['attributes']['db.statement'] = Sanitizer::sql($step['attributes']['db.statement'], $step['attributes']['db.system'], self::SQL_MAX);
+            }
             $spans[] = $this->span($traceId, bin2hex(random_bytes(8)), $rootId, $step['name'], 3, $step['start'], $step['end'], $step['failed'], $step['attributes']);
         }
 
