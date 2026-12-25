@@ -26,7 +26,9 @@ class RetryTest extends TestCase
         $this->artisan('argos:flush')->assertExitCode(0);
 
         $this->assertCount(1, $this->argos->bodies('errors'));
-        $this->assertCount(1, $this->argos->bodies('logs'));
+        $messages = implode('|', array_map(fn (array $b) => $b['records'][0]['message'], $this->argos->bodies('logs')));
+        $this->assertStringContainsString('antes de fallar', $messages);
+        $this->assertStringContainsString('errors: down after', $messages);
     }
 
     public function test_the_next_delivery_that_works_takes_the_pending_ones_with_it(): void

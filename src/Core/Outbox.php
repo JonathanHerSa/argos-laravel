@@ -57,6 +57,7 @@ final class Outbox
         $result = $this->client->post($endpoint, $payload);
         if ($result === Client::UNAVAILABLE) {
             $this->pending->push([[$endpoint, $payload]]);
+            $this->note();
         }
 
         return $result === Client::OK;
@@ -75,12 +76,26 @@ final class Outbox
             $result = $this->client->post('security', ['events' => $events]);
             if ($result === Client::UNAVAILABLE) {
                 $this->buffer->push($events);
+                $this->note();
             }
             $delivered = $delivered || $result === Client::OK;
         }
         // Argos is answering: take a few of the pending ones along, for apps without a scheduler.
         if ($delivered) {
             $this->pending->drain($this->client, 5);
+        }
+    }
+
+    /** Leaves the reason in Argos itself, sent with the retry: not every host lets one read the application log. */
+    private function note(): void
+    {
+        $reason = $this->client->lastFailure();
+        if ($reason !== null) {
+            $this->pending->push([['logs', ['records' => [[
+                'level' => 'warn',
+                'message' => 'Envío a Argos fallido (se reintenta) '.$reason,
+                'at' => gmdate('Y-m-d\TH:i:s\Z'),
+            ]]]]]);
         }
     }
 }

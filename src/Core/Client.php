@@ -36,6 +36,8 @@ final class Client
     /** Last HTTP status, 0 when there was no response. */
     private int $lastStatus = 0;
 
+    private ?string $lastFailure = null;
+
     public function __construct(
         Transport $transport,
         CircuitBreaker $circuit,
@@ -64,6 +66,12 @@ final class Client
         return $this->lastStatus;
     }
 
+    /** Why the last attempt failed and how long it took; null when it worked or nothing was attempted. */
+    public function lastFailure(): ?string
+    {
+        return $this->lastFailure;
+    }
+
     public function circuitOpen(): bool
     {
         return $this->circuit->isOpen();
@@ -73,6 +81,7 @@ final class Client
     public function post(string $endpoint, array $payload): string
     {
         $this->lastStatus = 0;
+        $this->lastFailure = null;
         if (! $this->enabled()) {
             return self::DISABLED;
         }
@@ -80,6 +89,7 @@ final class Client
             return self::UNAVAILABLE;
         }
 
+        $started = microtime(true);
         try {
             $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             if ($body === false || strlen($body) > self::MAX_BYTES) {
@@ -106,6 +116,7 @@ final class Client
             $this->log('status '.$status.' from '.$endpoint);
             if ($status === 401 || $status === 429 || $status >= 500) {
                 $this->circuit->failure();
+                $this->lastFailure = $endpoint.': status '.$status.' after '.$this->since($started).' ms';
 
                 return self::UNAVAILABLE;
             }
@@ -115,9 +126,15 @@ final class Client
             $this->circuit->failure();
             // Class only: the message may carry the URL or the token.
             $this->log(get_class($e).' sending to '.$endpoint);
+            $this->lastFailure = $endpoint.': '.Sanitizer::text($e->getMessage(), 200).' after '.$this->since($started).' ms';
 
             return self::UNAVAILABLE;
         }
+    }
+
+    private function since(float $started): int
+    {
+        return (int) round((microtime(true) - $started) * 1000);
     }
 
     private function log(string $message): void
