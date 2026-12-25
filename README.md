@@ -6,16 +6,16 @@ Está **apagado** mientras falte `ARGOS_URL` o `ARGOS_INGEST_TOKEN`.
 
 ## Instalación
 
-```bash
-composer require t3zcadev/argos-laravel
-```
-
-Mientras no esté publicado en Packagist, declara el repositorio en el `composer.json` de la aplicación y usa `composer require t3zcadev/argos-laravel:dev-main`:
+Declara el repositorio en el `composer.json` de la aplicación:
 
 ```json
 "repositories": [
     { "type": "vcs", "url": "https://github.com/JonathanHerSa/argos-laravel.git" }
 ]
+```
+
+```bash
+composer require t3zcadev/argos-laravel:^0.1
 ```
 
 ```bash
