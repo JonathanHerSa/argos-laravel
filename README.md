@@ -53,6 +53,7 @@ Requiere las extensiones `curl`, `json` y `mbstring`. Un Laravel mayor nuevo req
 | `ARGOS_ENVIRONMENT` | `APP_ENV` | Argos solo alerta `production` |
 | `ARGOS_RELEASE` | `K_REVISION` | Versión desplegada |
 | `ARGOS_ERRORS` | `true` | Errores |
+| `ARGOS_LOGS` / `ARGOS_LOGS_LEVEL` | `true` / `warning` | Líneas de log desde ese nivel |
 | `ARGOS_PERFORMANCE` | `true` | Rendimiento |
 | `ARGOS_PERF_SAMPLE_RATE` | `0.25` | Fracción de peticiones medidas (0 a 1) |
 | `ARGOS_SLOW_QUERIES` | `true` | Consultas lentas |
@@ -81,12 +82,13 @@ Deje en el archivo publicado solo lo que cambie: lo que falte toma el valor del 
 | Señal | Cuándo sale |
 | --- | --- |
 | Errores | Excepciones que Laravel reporta (no validación, autenticación ni 4xx), al terminar la petición, el trabajo o el comando |
+| Logs | Mensajes desde `warning`, limpios, en lotes al terminar la petición, el trabajo o el comando |
 | Rendimiento | Resumen por ruta y hora: con la primera petición de la hora siguiente o con `argos:flush` |
 | Consultas lentas | SQL sin valores, al terminar la petición |
 | Trazas (`ARGOS_TRACES=true`) | Pasos de las peticiones que fallan, las lentas y un 5 % del resto: consultas sin valores y llamadas salientes (solo método, anfitrión y código) |
 | Seguridad | En un lote al terminar la petición; si Argos no responde, se guarda y se reintenta con `argos:flush` |
 
-Nunca se mandan cuerpos, cabeceras, cookies, correos, tokens, argumentos de la traza ni valores de SQL. Las rutas van como plantilla (`/invoices/:id`) y la IP truncada (`/24` o `/48`). En seguridad viaja el navegador (`userAgent`). El mensaje de una excepción se limpia, pero un mensaje propio que incluya nombres de personas saldrá tal cual: no los ponga en los mensajes.
+Los errores llevan el id y el nombre de la persona (`collectors.errors.user_name_attribute` vacío = sin nombre), el módulo y la ruta o comando. Nunca se mandan cuerpos, cabeceras, cookies, correos, tokens, argumentos de la traza ni valores de SQL. Las rutas van como plantilla (`/invoices/:id`) y la IP truncada (`/24` o `/48`). En seguridad viaja el navegador (`userAgent`). El mensaje de una excepción se limpia, pero un mensaje propio que incluya nombres de personas saldrá tal cual: no los ponga en los mensajes.
 
 Cambios de roles o permisos no se pueden detectar solos. Si quiere reportarlos, es la única línea de código opcional:
 

@@ -8,6 +8,7 @@ use Argos\Core\Outbox;
 use Argos\Core\Payload\SecurityEvent;
 use Argos\Core\Sanitizer;
 use Argos\Laravel\Contracts\Collector;
+use Argos\Laravel\Contracts\Dispatches;
 use Argos\Laravel\Contracts\Flushes;
 use Argos\Laravel\Contracts\ObservesRequests;
 use Illuminate\Contracts\Foundation\Application;
@@ -167,6 +168,11 @@ final class Argos
     /** Sends what was captured during the current unit of work. */
     public function dispatchPending(): void
     {
+        foreach ($this->collectors as $collector) {
+            if ($collector instanceof Dispatches) {
+                $this->safely(fn () => $collector->dispatch());
+            }
+        }
         $this->safely(fn () => $this->app->make(Outbox::class)->flush());
     }
 

@@ -2,6 +2,7 @@
 
 use Argos\Laravel\Collectors\ErrorsCollector;
 use Argos\Laravel\Collectors\HeartbeatCollector;
+use Argos\Laravel\Collectors\LogsCollector;
 use Argos\Laravel\Collectors\PerformanceCollector;
 use Argos\Laravel\Collectors\SecurityCollector;
 use Argos\Laravel\Collectors\SlowQueriesCollector;
@@ -20,7 +21,7 @@ return [
 
     'connect_timeout' => env('ARGOS_CONNECT_TIMEOUT', 1),
     'timeout' => env('ARGOS_TIMEOUT', 2),
-    'circuit' => ['failures' => 5, 'cooldown' => 300],
+    'circuit' => ['failures' => env('ARGOS_CIRCUIT_FAILURES', 5), 'cooldown' => env('ARGOS_CIRCUIT_COOLDOWN', 300)],
 
     'cache_store' => env('ARGOS_CACHE_STORE'),  // vacío = la caché por omisión
     'log_channel' => env('ARGOS_LOG_CHANNEL'),
@@ -41,6 +42,12 @@ return [
             'class' => ErrorsCollector::class,
             'enabled' => env('ARGOS_ERRORS', true),
             'ignore' => [],                     // clases de excepción que no se reportan
+            'user_name_attribute' => 'name',    // vacío = no mandar el nombre
+        ],
+        'logs' => [
+            'class' => LogsCollector::class,
+            'enabled' => env('ARGOS_LOGS', true),
+            'level' => env('ARGOS_LOGS_LEVEL', 'warning'),
         ],
         'performance' => [
             'class' => PerformanceCollector::class,

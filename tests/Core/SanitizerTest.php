@@ -55,4 +55,15 @@ class SanitizerTest extends TestCase
         $this->assertNull(Sanitizer::userId('ana@example.com'));
         $this->assertNull(Sanitizer::userId(null));
     }
+
+    public function test_hides_secrets_written_as_json_or_with_local_names(): void
+    {
+        $clean = Sanitizer::text('respuesta {"access_token":"abc.def","clave": 1} contraseña=hola NIP: 4821 {\"api_key\":\"zz9\"}', 500);
+
+        foreach (['abc.def', 'hola', '4821', 'zz9'] as $secret) {
+            $this->assertStringNotContainsString($secret, $clean);
+        }
+        $this->assertStringContainsString('"clave": 1', $clean);
+        $this->assertSame('#1 PersonalAccessToken::findToken()', Sanitizer::text('#1 PersonalAccessToken::findToken()', 100));
+    }
 }

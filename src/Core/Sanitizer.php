@@ -10,7 +10,9 @@ final class Sanitizer
         '/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/' => '[jwt]',
         '/\bargos_ing_[A-Za-z0-9_-]+/' => '[token]',
         '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/' => '[email]',
-        '/\b(password|passwd|pwd|secret|token|api[_-]?key|authorization)\b\s*[=:]\s*[^\s,;&\'"]+/i' => '$1=[hidden]',
+        // key=value, key: value, "key":"value" and the same escaped inside another string. `Token::find()` is not one.
+        '/([\w-]*(?:password|passwd|pwd|contrase(?:ñ|n)a|token|secret|api[_-]?key|authorization|cookie|signature|firma|llave)[\w-]*)(\\\\?["\']?\s*[:=](?![:>=])\s*)(\\\\"[^"\\\\]*(?:\\\\")?|"(?:[^"\\\\]|\\\\.)*"?|\'[^\']*\'?|[^\s,;&}\]\'"]+)/iu' => '$1$2[hidden]',
+        '/(?<![A-Za-z])(pin|nip|otp)(?![A-Za-z])(\\\\?["\']?\s*[:=](?![:>=])\s*)["\']?[^\s,;&}\]\'"]+["\']?/i' => '$1$2[hidden]',
         '/(\b[a-z][a-z0-9+.-]*:\/\/)[^\/\s:@]+:[^\/\s@]+@/i' => '$1[hidden]@',
         '/(\bhttps?:\/\/[^\s?#"\']+)\?[^\s"\']*/i' => '$1',
         '/\b\d{13,19}\b/' => '[number]',
