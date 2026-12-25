@@ -165,3 +165,7 @@ composer test
 ```
 
 Para otra versión de Laravel: `composer require --dev orchestra/testbench:^7 --no-update && composer update` (7 = Laravel 9 ... 11 = Laravel 13).
+
+## Licencia
+
+[MPL-2.0](LICENSE).

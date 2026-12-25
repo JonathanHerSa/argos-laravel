@@ -2,7 +2,7 @@
     "name": "t3zcadev/argos-laravel",
     "description": "Emisor de telemetría de Laravel hacia Argos (errores, rendimiento, consultas lentas y seguridad).",
     "type": "library",
-    "license": "proprietary",
+    "license": "MPL-2.0",
     "require": {
         "php": "^8.0.2",
         "ext-curl": "*",
