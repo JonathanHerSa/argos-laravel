@@ -2,6 +2,7 @@
 
 namespace Argos\Core;
 
+use Argos\Core\Buffer\MessageBuffer;
 use Argos\Core\Buffer\SecurityBuffer;
 
 /** Holds what was captured while the app was busy, to send it once the work is done. */
@@ -11,6 +12,8 @@ final class Outbox
 
     private SecurityBuffer $buffer;
 
+    private MessageBuffer $pending;
+
     private int $max;
 
     /** @var list<array{0: string, 1: array<string, mixed>}> */
@@ -19,10 +22,11 @@ final class Outbox
     /** @var list<array<string, mixed>> */
     private array $events = [];
 
-    public function __construct(Client $client, SecurityBuffer $buffer, int $max = 20)
+    public function __construct(Client $client, SecurityBuffer $buffer, MessageBuffer $pending, int $max = 20)
     {
         $this->client = $client;
         $this->buffer = $buffer;
+        $this->pending = $pending;
         $this->max = max(1, $max);
     }
 
@@ -47,17 +51,36 @@ final class Outbox
         }
     }
 
+    /** Sends one message now; kept for later when Argos cannot be reached. */
+    public function deliver(string $endpoint, array $payload): bool
+    {
+        $result = $this->client->post($endpoint, $payload);
+        if ($result === Client::UNAVAILABLE) {
+            $this->pending->push([[$endpoint, $payload]]);
+        }
+
+        return $result === Client::OK;
+    }
+
     public function flush(): void
     {
         $messages = $this->messages;
         $events = $this->events;
         $this->messages = $this->events = [];
-
+        $delivered = false;
         foreach ($messages as [$endpoint, $payload]) {
-            $this->client->post($endpoint, $payload);
+            $delivered = $this->deliver($endpoint, $payload) || $delivered;
         }
-        if ($events !== [] && $this->client->post('security', ['events' => $events]) === Client::UNAVAILABLE) {
-            $this->buffer->push($events);
+        if ($events !== []) {
+            $result = $this->client->post('security', ['events' => $events]);
+            if ($result === Client::UNAVAILABLE) {
+                $this->buffer->push($events);
+            }
+            $delivered = $delivered || $result === Client::OK;
+        }
+        // Argos is answering: take a few of the pending ones along, for apps without a scheduler.
+        if ($delivered) {
+            $this->pending->drain($this->client, 5);
         }
     }
 }

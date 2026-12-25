@@ -2,7 +2,7 @@
 
 namespace Argos\Laravel\Collectors;
 
-use Argos\Core\Client;
+use Argos\Core\Outbox;
 use Argos\Core\Sanitizer;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
@@ -91,7 +91,7 @@ final class LogsCollector implements Collector, Dispatches
         $this->records = [];
         $this->bytes = 0;
         $this->argos->safely(function () use ($records): void {
-            $this->argos->app()->make(Client::class)->post('logs', array_filter([
+            $this->argos->app()->make(Outbox::class)->deliver('logs', array_filter([
                 'records' => $records,
                 'environment' => mb_substr((string) $this->argos->config('environment'), 0, 40),
                 'release' => mb_substr((string) $this->argos->config('release'), 0, 80),

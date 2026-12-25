@@ -76,7 +76,7 @@ class ClientTest extends TestCase
         $t = new FakeTransport();
         $store = new ArrayStore();
         $buffer = new SecurityBuffer($store, 200);
-        $outbox = new Outbox($this->client($t, $store), $buffer, 20);
+        $outbox = new Outbox($this->client($t, $store), $buffer, new \Argos\Core\Buffer\MessageBuffer($store), 20);
 
         $t->down = true;
         $outbox->event(['type' => 'login_failed']);

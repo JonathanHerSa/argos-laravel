@@ -2,6 +2,7 @@
 
 namespace Argos\Laravel;
 
+use Argos\Core\Buffer\MessageBuffer;
 use Argos\Core\Buffer\SecurityBuffer;
 use Argos\Core\CircuitBreaker;
 use Argos\Core\Client;
@@ -59,8 +60,11 @@ class ArgosServiceProvider extends ServiceProvider
         $this->app->singleton(SecurityBuffer::class, function ($app) {
             return new SecurityBuffer($app->make(Store::class));
         });
+        $this->app->singleton(MessageBuffer::class, function ($app) {
+            return new MessageBuffer($app->make(Store::class));
+        });
         $this->app->singleton(Outbox::class, function ($app) {
-            return new Outbox($app->make(Client::class), $app->make(SecurityBuffer::class));
+            return new Outbox($app->make(Client::class), $app->make(SecurityBuffer::class), $app->make(MessageBuffer::class));
         });
         $this->app->singleton(Argos::class, fn ($app) => new Argos($app));
     }

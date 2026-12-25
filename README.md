@@ -102,6 +102,7 @@ Como mucho una cada 30 minutos por persona, navegador y red. Antes de encenderla
 
 ## Operación
 
+- Lo que Argos no recibe se guarda una hora (hasta 100 mensajes) y se reintenta con `argos:flush` o con el siguiente envío que sí funcione. Si Argos lo recibió pero tardó en contestar, el reintento puede contarlo dos veces.
 - El envío ocurre **después** de entregar la respuesta (con PHP-FPM). Con mod_php o `artisan serve` el cliente puede notar la espera, limitada por los timeouts y el circuito (5 fallos, 5 minutos de pausa).
 - En plataformas que limitan la CPU fuera de la petición, ese envío puede retrasarse.
 - Con varias instancias use una caché compartida (Redis); con `file` cada instancia acumula lo suyo y el receptor se queda con el último resumen de cada hora.

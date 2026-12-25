@@ -2,6 +2,7 @@
 
 namespace Argos\Laravel;
 
+use Argos\Core\Buffer\MessageBuffer;
 use Argos\Core\Buffer\SecurityBuffer;
 use Argos\Core\Client;
 use Argos\Core\Outbox;
@@ -183,6 +184,7 @@ final class Argos
         $this->dispatchPending();
         $this->safely(function () use (&$sent): void {
             $sent += $this->app->make(SecurityBuffer::class)->drain($this->app->make(Client::class));
+            $sent += $this->app->make(MessageBuffer::class)->drain($this->app->make(Client::class));
         });
         foreach ($this->collectors as $collector) {
             if ($collector instanceof Flushes) {
