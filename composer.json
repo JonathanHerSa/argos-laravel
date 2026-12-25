@@ -1,0 +1,35 @@
+{
+    "name": "t3zcadev/argos-laravel",
+    "description": "Emisor de telemetría de Laravel hacia Argos (errores, rendimiento, consultas lentas y seguridad).",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.0.2",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "composer-runtime-api": "^2.1",
+        "illuminate/console": "^9.0|^10.0|^11.0|^12.0|^13.0",
+        "illuminate/contracts": "^9.0|^10.0|^11.0|^12.0|^13.0",
+        "illuminate/support": "^9.0|^10.0|^11.0|^12.0|^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^7.0|^8.0|^9.0|^10.0|^11.0",
+        "phpunit/phpunit": "^9.6|^10.5|^11.5|^12.5"
+    },
+    "autoload": {
+        "psr-4": { "Argos\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Argos\\Tests\\": "tests/" }
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["Argos\\Laravel\\ArgosServiceProvider"],
+            "aliases": { "Argos": "Argos\\Laravel\\Facades\\Argos" }
+        }
+    },
+    "scripts": { "test": "phpunit" },
+    "config": { "sort-packages": true },
+    "minimum-stability": "stable"
+}
