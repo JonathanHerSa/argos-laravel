@@ -86,6 +86,7 @@ Deje en el archivo publicado solo lo que cambie: lo que falte toma el valor del 
 | Rendimiento | Resumen por ruta y hora: con la primera petición de la hora siguiente o con `argos:flush` |
 | Consultas lentas | SQL sin valores, al terminar la petición |
 | Trazas (`ARGOS_TRACES=true`) | Pasos de las peticiones que fallan, las lentas y un 5 % del resto: consultas sin valores, llamadas salientes (solo método, anfitrión y código), trabajos (también los de la cola `sync`, como los avisos en vivo) y correos. El resumen cuenta todos los pasos; en detalle viajan los primeros 100 |
+| Tareas programadas | Inicio, éxito y fallo de las tareas del scheduler de Laravel (con su cron) y de las llamadas de Cloud Scheduler (`METHOD /ruta`; su horario se define en Argos). `ARGOS_JOBS=false` lo apaga. Desde 0.5.0; requiere Argos con `/ingest/jobs` |
 | Seguridad | En un lote al terminar la petición; si Argos no responde, se guarda y se reintenta con `argos:flush` |
 
 Los errores llevan el id y el nombre de la persona (`collectors.errors.user_name_attribute` vacío = sin nombre), el módulo y la ruta o comando. Nunca se mandan cuerpos, cabeceras, cookies, correos, tokens, argumentos de la traza ni valores de SQL. Las rutas van como plantilla (`/invoices/:id`) y la IP truncada (`/24` o `/48`). En seguridad viaja el navegador (`userAgent`). El mensaje de una excepción se limpia, pero un mensaje propio que incluya nombres de personas saldrá tal cual: no los ponga en los mensajes.

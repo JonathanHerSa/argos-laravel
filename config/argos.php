@@ -2,6 +2,7 @@
 
 use Argos\Laravel\Collectors\ErrorsCollector;
 use Argos\Laravel\Collectors\HeartbeatCollector;
+use Argos\Laravel\Collectors\JobsCollector;
 use Argos\Laravel\Collectors\LogsCollector;
 use Argos\Laravel\Collectors\PerformanceCollector;
 use Argos\Laravel\Collectors\SecurityCollector;
@@ -69,6 +70,13 @@ return [
             'enabled' => env('ARGOS_TRACES', false),
             'slow_ms' => env('ARGOS_TRACES_SLOW_MS', 500),
             'sample_rate' => env('ARGOS_TRACES_SAMPLE_RATE', 0.05),
+        ],
+        // Tareas programadas: el scheduler de Laravel y las llamadas de Cloud Scheduler.
+        'jobs' => [
+            'class' => JobsCollector::class,
+            'alongside' => true,
+            'enabled' => env('ARGOS_JOBS', true),
+            'ignore' => ['argos:flush'],
         ],
         'security' => [
             'class' => SecurityCollector::class,
