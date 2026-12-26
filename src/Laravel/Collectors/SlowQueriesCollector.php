@@ -7,23 +7,53 @@ use Argos\Core\Sanitizer;
 use Argos\Core\Store;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 
 /** SQL with placeholders only; bindings are never read. */
 final class SlowQueriesCollector implements Collector
 {
     private bool $recording = false;
 
+    private bool $worker = false;
+
+    private int $jobs = 0;
+
     public function register(Argos $argos, array $options): void
     {
+        $this->watchWorker($argos->app()['events']);
         $argos->app()['events']->listen(QueryExecuted::class, function (QueryExecuted $query) use ($argos): void {
             // The cache itself may run queries (database store).
-            if ($this->recording) {
+            if ($this->recording || $this->idle()) {
                 return;
             }
             $this->recording = true;
             $argos->safely(fn () => $this->record($argos, $query));
             $this->recording = false;
+        });
+    }
+
+    /** A queue worker polls between jobs; on request-billed hosts those queries look slow only because the CPU stops. */
+    private function idle(): bool
+    {
+        return $this->worker && $this->jobs === 0;
+    }
+
+    private function watchWorker(Dispatcher $events): void
+    {
+        $events->listen(Looping::class, function (): void {
+            $this->worker = true;
+            $this->jobs = 0;
+        });
+        $events->listen(JobProcessing::class, function (): void {
+            $this->jobs++;
+        });
+        $events->listen([JobProcessed::class, JobExceptionOccurred::class], function (): void {
+            $this->jobs = max(0, $this->jobs - 1);
         });
     }
 

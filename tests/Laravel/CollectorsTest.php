@@ -68,6 +68,31 @@ class CollectorsTest extends TestCase
         $this->assertStringNotContainsString('Juan', json_encode($this->argos->sent));
     }
 
+    public function test_an_idle_queue_worker_reports_no_slow_queries(): void
+    {
+        config(['argos.collectors.slow_queries.threshold_ms' => 0.000001]);
+
+        event(new \Illuminate\Queue\Events\Looping('database', 'default'));
+        DB::select('select 1 as polling');
+        config(['queue.default' => 'sync']);
+        dispatch(function (): void {
+            DB::select('select 2 as inside_a_job');
+        });
+        DB::select('select 3 as polling_again');
+        $this->app->terminate();
+
+        $this->assertCount(1, $this->argos->bodies('slow-queries'));
+    }
+
+    public function test_the_test_command_can_report_an_error_like_a_real_one(): void
+    {
+        $this->artisan('argos:test', ['--report' => true])->assertExitCode(0);
+        $this->app->terminate();
+
+        $messages = array_column($this->argos->bodies('errors'), 'message');
+        $this->assertContains('Argos: error de prueba del manejador', $messages);
+    }
+
     public function test_auth_events_send_id_and_truncated_ip_only(): void
     {
         Event::dispatch(new Failed('web', null, ['email' => 'ana@example.com', 'password' => 'hunter2']));
