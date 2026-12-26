@@ -2,6 +2,7 @@
 
 namespace Argos\Tests\Laravel;
 
+use Argos\Core\Buffer\MessageBuffer;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -47,6 +48,18 @@ class JobsTest extends TestCase
 
         $body = $this->argos->bodies('jobs')[0];
         $this->assertSame(['purga', 'failed', 'RuntimeException'], [$body['name'], $body['state'], $body['message']]);
+    }
+
+    public function test_the_next_run_sends_what_an_earlier_one_could_not(): void
+    {
+        $pending = ['name' => 'purga', 'state' => 'success', 'at' => '2026-12-26T12:00:00Z'];
+        $this->app->make(MessageBuffer::class)->push([['jobs', $pending]]);
+
+        $this->post('/resumenes/5', [], ['User-Agent' => 'Google-Cloud-Scheduler'])->assertOk();
+
+        $bodies = $this->argos->bodies('jobs');
+        $this->assertSame(['POST /resumenes/:id', 'purga'], array_column($bodies, 'name'));
+        $this->assertNotEmpty($bodies[0]['at']);
     }
 
     public function test_requests_from_cloud_scheduler_are_jobs_and_others_are_not(): void

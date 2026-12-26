@@ -2,6 +2,7 @@
 
 namespace Argos\Laravel\Collectors;
 
+use Argos\Core\Buffer\MessageBuffer;
 use Argos\Core\Client;
 use Argos\Core\Outbox;
 use Argos\Core\Sanitizer;
@@ -121,6 +122,8 @@ final class JobsCollector implements Collector, ObservesRequests
         $payload = array_filter([
             'name' => mb_substr($name, 0, 200),
             'state' => $state,
+            // When it happened: a retry arrives later and must not count as now.
+            'at' => gmdate('Y-m-d\TH:i:s\Z'),
             'durationMs' => $ms === null ? null : (int) min(86400000, round($ms)),
             'message' => $message,
         ] + $extra, fn ($value) => $value !== null && $value !== '');
@@ -131,6 +134,9 @@ final class JobsCollector implements Collector, ObservesRequests
 
             return;
         }
-        $this->argos->app()->make(Outbox::class)->deliver('jobs', $payload);
+        // Argos answered, so this is the moment to send what an earlier run could not.
+        if ($this->argos->app()->make(Outbox::class)->deliver('jobs', $payload)) {
+            $this->argos->app()->make(MessageBuffer::class)->drain($this->argos->app()->make(Client::class), 10);
+        }
     }
 }
