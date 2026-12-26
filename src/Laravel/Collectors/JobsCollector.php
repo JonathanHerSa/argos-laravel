@@ -6,6 +6,7 @@ use Argos\Core\Sanitizer;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
 use Argos\Laravel\Contracts\ObservesRequests;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -32,13 +33,14 @@ final class JobsCollector implements Collector, ObservesRequests
         });
         $events->listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event): void {
             $this->argos->safely(function () use ($event): void {
-                // A background task has only been launched: there is no outcome to report yet.
-                if ($event->task->runInBackground) {
-                    return;
+                // A background task has only been launched: its outcome arrives in the next event.
+                if (! $event->task->runInBackground) {
+                    $this->finished($event->task, (float) $event->runtime);
                 }
-                $failed = (int) ($event->task->exitCode ?? 0) !== 0;
-                $this->task($event->task, $failed ? 'failed' : 'success', (float) $event->runtime, $failed ? 'Código de salida '.$event->task->exitCode : null);
             });
+        });
+        $events->listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event): void {
+            $this->argos->safely(fn () => $this->finished($event->task));
         });
         $events->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
             $this->argos->safely(fn () => $this->task($event->task, 'failed', null, get_class($event->exception)));
@@ -64,6 +66,13 @@ final class JobsCollector implements Collector, ObservesRequests
             $start === null ? null : (hrtime(true) - $start) / 1e6,
             $status >= 400 ? 'HTTP '.$status : null
         );
+    }
+
+    /** @param  \Illuminate\Console\Scheduling\Event  $task */
+    private function finished($task, ?float $seconds = null): void
+    {
+        $failed = (int) ($task->exitCode ?? 0) !== 0;
+        $this->task($task, $failed ? 'failed' : 'success', $seconds, $failed ? 'Código de salida '.$task->exitCode : null);
     }
 
     /** @param  \Illuminate\Console\Scheduling\Event  $task */
