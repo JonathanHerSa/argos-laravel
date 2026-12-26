@@ -2,6 +2,8 @@
 
 namespace Argos\Laravel\Collectors;
 
+use Argos\Core\Client;
+use Argos\Core\Outbox;
 use Argos\Core\Sanitizer;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
@@ -10,11 +12,15 @@ use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
 
 /**
  * Tells Argos that scheduled jobs ran, so it can notice when they fail or stop running. Covers Laravel's scheduler
  * (with its cron expression) and requests made by Google Cloud Scheduler (their schedule is set in Argos).
+ *
+ * Unlike the rest of the telemetry these are sent right away: after the response Cloud Run takes the CPU away, and a
+ * late signal reads as a job that did not run.
  */
 final class JobsCollector implements Collector, ObservesRequests
 {
@@ -28,6 +34,10 @@ final class JobsCollector implements Collector, ObservesRequests
         $this->argos = $argos;
         $this->ignore = (array) ($options['ignore'] ?? []);
         $events = $argos->app()['events'];
+        // Fires before the response leaves, unlike the terminable middleware.
+        $events->listen(RequestHandled::class, function (RequestHandled $event): void {
+            $this->argos->safely(fn () => $this->request($event->request, $event->response));
+        });
         $events->listen(ScheduledTaskStarting::class, function (ScheduledTaskStarting $event): void {
             $this->argos->safely(fn () => $this->task($event->task, 'start'));
         });
@@ -52,7 +62,10 @@ final class JobsCollector implements Collector, ObservesRequests
         $request->attributes->set('argos.job.start', hrtime(true));
     }
 
-    public function requestFinished(Request $request, $response): void
+    public function requestFinished(Request $request, $response): void {}
+
+    /** @param  mixed  $response */
+    private function request(Request $request, $response): void
     {
         $route = $this->argos->route($request);
         if ($route === null || stripos((string) $request->userAgent(), 'Google-Cloud-Scheduler') === false) {
@@ -105,15 +118,19 @@ final class JobsCollector implements Collector, ObservesRequests
     /** @param  array<string, string>  $extra */
     private function report(string $name, string $state, ?float $ms, ?string $message, array $extra = []): void
     {
-        $this->argos->send('jobs', array_filter([
+        $payload = array_filter([
             'name' => mb_substr($name, 0, 200),
             'state' => $state,
             'durationMs' => $ms === null ? null : (int) min(86400000, round($ms)),
             'message' => $message,
-        ] + $extra, fn ($value) => $value !== null && $value !== ''));
-        // A scheduler run can take long: without this a start would only arrive once everything had finished.
-        if ($this->argos->app()->runningInConsole()) {
-            $this->argos->dispatchPending();
+        ] + $extra, fn ($value) => $value !== null && $value !== '');
+
+        // A start retried later would look like a run that never ended, so it is sent once.
+        if ($state === 'start') {
+            $this->argos->app()->make(Client::class)->post('jobs', $payload);
+
+            return;
         }
+        $this->argos->app()->make(Outbox::class)->deliver('jobs', $payload);
     }
 }
