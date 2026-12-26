@@ -11,7 +11,7 @@ use Argos\Core\Store;
  */
 final class PerformanceAggregator
 {
-    private const BUCKETS = [5, 10, 25, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000, 30000];
+    private const BUCKETS = [5, 10, 25, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000, 30000, 60000, 120000, 300000, 600000];
 
     private const TTL = 7200;
 
@@ -45,6 +45,9 @@ final class PerformanceAggregator
                 }
                 $data = ['n' => 0.0, 's' => 0, 'e' => 0.0, 'd' => 0.0, 'b' => array_fill(0, count(self::BUCKETS), 0)];
             }
+            // An hour stored by an older version has fewer buckets and no maximum.
+            $data['b'] = array_replace(array_fill(0, count(self::BUCKETS), 0), $data['b']);
+            $data['m'] = max($data['m'] ?? 0.0, $ms);
             $data['n'] += $weight;
             $data['s']++;
             $data['e'] += $error ? $weight : 0.0;
@@ -99,17 +102,19 @@ final class PerformanceAggregator
                 continue;
             }
             [$method, $route] = explode(' ', (string) $entry, 2);
+            $max = (int) min(3600000, ceil($data['m'] ?? 0));
             $items[] = [
                 'route' => $route,
                 'method' => $method,
                 'hourBucket' => $date->format('Y-m-d\TH:00:00\Z'),
                 'count' => max(1, (int) round($data['n'])),
-                'p50Ms' => $this->percentile($data['b'], 0.50),
-                'p95Ms' => $this->percentile($data['b'], 0.95),
-                'p99Ms' => $this->percentile($data['b'], 0.99),
+                'p50Ms' => $this->percentile($data['b'], 0.50, $max),
+                'p95Ms' => $this->percentile($data['b'], 0.95, $max),
+                'p99Ms' => $this->percentile($data['b'], 0.99, $max),
                 'dbTimeMs' => (int) min(3600000, round($data['d'] / max(1, $data['s']))),
                 'errorCount' => (int) round($data['e']),
-            ];
+                'sampleCount' => (int) $data['s'],
+            ] + ($max > 0 ? ['maxMs' => $max] : []);
         }
 
         return $items;
@@ -166,18 +171,27 @@ final class PerformanceAggregator
         return count(self::BUCKETS) - 1;
     }
 
-    /** @param  array<int, int>  $buckets */
-    private function percentile(array $buckets, float $quantile): int
+    /**
+     * The upper bound of the bucket, never above the slowest request seen.
+     *
+     * @param  array<int, int>  $buckets
+     */
+    private function percentile(array $buckets, float $quantile, int $max): int
     {
         $target = (int) ceil(array_sum($buckets) * $quantile);
         $seen = 0;
+        $last = count(self::BUCKETS) - 1;
         foreach ($buckets as $i => $count) {
             $seen += $count;
             if ($seen >= $target) {
-                return self::BUCKETS[$i];
+                break;
             }
         }
+        $i = min($i ?? $last, $last);
+        if ($max <= 0) {
+            return self::BUCKETS[$i];
+        }
 
-        return self::BUCKETS[count(self::BUCKETS) - 1];
+        return $i === $last ? $max : min(self::BUCKETS[$i], $max);
     }
 }

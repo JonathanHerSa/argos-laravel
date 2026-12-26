@@ -105,7 +105,7 @@ class ClientTest extends TestCase
 
         $this->assertSame([
             'route' => '/a/:id', 'method' => 'GET', 'hourBucket' => '2026-12-19T14:00:00Z', 'count' => 8,
-            'p50Ms' => 50, 'p95Ms' => 1000, 'p99Ms' => 1000, 'dbTimeMs' => 20, 'errorCount' => 4,
+            'p50Ms' => 50, 'p95Ms' => 900, 'p99Ms' => 900, 'dbTimeMs' => 20, 'errorCount' => 4, 'sampleCount' => 2, 'maxMs' => 900,
         ], $t->bodies('performance')[0]['items'][0]);
         $this->assertSame(0, $agg->flush($this->client($t), true));
     }

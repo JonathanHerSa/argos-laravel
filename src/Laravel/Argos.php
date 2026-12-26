@@ -11,6 +11,7 @@ use Argos\Core\Sanitizer;
 use Argos\Laravel\Contracts\Collector;
 use Argos\Laravel\Contracts\Dispatches;
 use Argos\Laravel\Contracts\Flushes;
+use Argos\Laravel\Contracts\MeasuresSteps;
 use Argos\Laravel\Contracts\ObservesRequests;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -162,6 +163,31 @@ final class Argos
         foreach ($this->collectors as $collector) {
             if ($collector instanceof ObservesRequests) {
                 $this->safely(fn () => $collector->requestFinished($request, $response));
+            }
+        }
+    }
+
+    /**
+     * Times a call that nothing else sees (an SDK with its own HTTP client) as a step of the current trace. Runs
+     * the callback even when Argos is off; its result and its exceptions pass through untouched.
+     *
+     * @return mixed
+     */
+    public function measure(string $name, callable $callback)
+    {
+        $measurers = array_filter($this->collectors, fn ($collector) => $collector instanceof MeasuresSteps);
+        foreach ($measurers as $collector) {
+            $this->safely(fn () => $collector->begin($name));
+        }
+        $failed = true;
+        try {
+            $result = $callback();
+            $failed = false;
+
+            return $result;
+        } finally {
+            foreach ($measurers as $collector) {
+                $this->safely(fn () => $collector->end($failed));
             }
         }
     }

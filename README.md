@@ -85,10 +85,16 @@ Deje en el archivo publicado solo lo que cambie: lo que falte toma el valor del 
 | Logs | Mensajes desde `warning`, limpios, en lotes al terminar la petición, el trabajo o el comando |
 | Rendimiento | Resumen por ruta y hora: con la primera petición de la hora siguiente o con `argos:flush` |
 | Consultas lentas | SQL sin valores, al terminar la petición |
-| Trazas (`ARGOS_TRACES=true`) | Pasos de las peticiones que fallan, las lentas y un 5 % del resto: consultas sin valores y llamadas salientes (solo método, anfitrión y código) |
+| Trazas (`ARGOS_TRACES=true`) | Pasos de las peticiones que fallan, las lentas y un 5 % del resto: consultas sin valores, llamadas salientes (solo método, anfitrión y código), trabajos (también los de la cola `sync`, como los avisos en vivo) y correos. El resumen cuenta todos los pasos; en detalle viajan los primeros 100 |
 | Seguridad | En un lote al terminar la petición; si Argos no responde, se guarda y se reintenta con `argos:flush` |
 
 Los errores llevan el id y el nombre de la persona (`collectors.errors.user_name_attribute` vacío = sin nombre), el módulo y la ruta o comando. Nunca se mandan cuerpos, cabeceras, cookies, correos, tokens, argumentos de la traza ni valores de SQL. Las rutas van como plantilla (`/invoices/:id`) y la IP truncada (`/24` o `/48`). En seguridad viaja el navegador (`userAgent`). El mensaje de una excepción se limpia, pero un mensaje propio que incluya nombres de personas saldrá tal cual: no los ponga en los mensajes.
+
+Las llamadas que hace un SDK con su propio cliente HTTP no se ven solas. Para medirlas como un paso de la traza:
+
+```php
+$respuesta = \Argos\Laravel\Facades\Argos::measure('google.drive.upload', fn () => $drive->files->create($archivo));
+```
 
 Cambios de roles o permisos no se pueden detectar solos. Si quiere reportarlos, es la única línea de código opcional:
 
@@ -174,3 +180,7 @@ Para otra versión de Laravel: `composer require --dev orchestra/testbench:^7 --
 ## Licencia
 
 [MPL-2.0](LICENSE).
+
+## Versión del servidor
+
+Desde la 0.4 el rendimiento incluye la duración máxima (`maxMs`) y las muestras reales (`sampleCount`). Argos rechaza campos que no conoce: actualiza el servidor antes que el paquete.

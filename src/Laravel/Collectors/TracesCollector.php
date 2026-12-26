@@ -5,19 +5,34 @@ namespace Argos\Laravel\Collectors;
 use Argos\Core\Sanitizer;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
+use Argos\Laravel\Contracts\MeasuresSteps;
 use Argos\Laravel\Contracts\ObservesRequests;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
 
 /**
- * The steps of one request (its queries and outgoing calls), as an OpenTelemetry trace. Sent only when the request
- * failed, was slow, or fell in the sample. No bindings, bodies, headers or outgoing paths.
+ * The steps of one request (queries, outgoing calls, sync jobs, mail and whatever the app measures), as an
+ * OpenTelemetry trace. Sent only when the request failed, was slow, or fell in the sample. No bindings, bodies,
+ * headers or outgoing paths. Every step counts in the summary; only the first ones travel in detail.
  */
-final class TracesCollector implements Collector, ObservesRequests
+final class TracesCollector implements Collector, ObservesRequests, MeasuresSteps
 {
     /** Keeps the payload under the size the receiver accepts. */
     private const MAX_STEPS = 100;
+
+    /** Steps that wrap others (jobs, mail, measured calls) end last: they keep some room. */
+    private const MAX_WRAPPERS = 20;
+
+    /** Distinct steps told apart; the rest add up as "other". */
+    private const MAX_GROUPS = 500;
+
+    private const SENT_GROUPS = 25;
 
     private const SQL_MAX = 600;
 
@@ -28,6 +43,15 @@ final class TracesCollector implements Collector, ObservesRequests
 
     /** Microseconds since the epoch; null outside a request, so long consoles do not pile up steps. */
     private ?int $start = null;
+
+    /** @var array<string, array<string, mixed>> */
+    private array $groups = [];
+
+    /** @var list<array{name: string, start: int}> steps still open, outermost first */
+    private array $open = [];
+
+    /** Time inside some step, without counting nested ones twice. */
+    private float $coveredMs = 0.0;
 
     public function register(Argos $argos, array $options): void
     {
@@ -54,11 +78,42 @@ final class TracesCollector implements Collector, ObservesRequests
                 ]);
             });
         });
+        $events->listen(JobProcessing::class, function (JobProcessing $event): void {
+            $this->argos->safely(fn () => $this->begin($event->job->resolveName()));
+        });
+        $events->listen([JobProcessed::class, JobExceptionOccurred::class], function ($event): void {
+            $this->argos->safely(fn () => $this->end($event instanceof JobExceptionOccurred, 'job'));
+        });
+        $events->listen(MessageSending::class, function (): void {
+            $this->argos->safely(fn () => $this->begin('mail.send'));
+        });
+        $events->listen(MessageSent::class, function (): void {
+            $this->argos->safely(fn () => $this->end(false, 'mail'));
+        });
+    }
+
+    public function begin(string $name): void
+    {
+        if ($this->start !== null) {
+            $this->open[] = ['name' => mb_substr($name, 0, 200), 'start' => self::now()];
+        }
+    }
+
+    public function end(bool $failed, string $kind = 'custom'): void
+    {
+        $step = array_pop($this->open);
+        if ($this->start === null || $step === null) {
+            return;
+        }
+        $this->step($step['name'], (self::now() - $step['start']) / 1000, $failed, [], $kind);
     }
 
     public function requestStarted(Request $request): void
     {
         $this->steps = [];
+        $this->groups = [];
+        $this->open = [];
+        $this->coveredMs = 0.0;
         $this->start = self::now();
     }
 
@@ -66,8 +121,12 @@ final class TracesCollector implements Collector, ObservesRequests
     {
         $start = $this->start;
         $steps = $this->steps;
+        $groups = $this->groups;
+        $coveredMs = $this->coveredMs;
         $this->start = null;
         $this->steps = [];
+        $this->groups = [];
+        $this->open = [];
         $route = $this->argos->route($request);
         if ($start === null || $route === null) {
             return;
@@ -84,11 +143,19 @@ final class TracesCollector implements Collector, ObservesRequests
 
         $traceId = bin2hex(random_bytes(16));
         $rootId = bin2hex(random_bytes(8));
-        $spans = [$this->span($traceId, $rootId, null, $request->method().' '.$route, 2, $start, $end, $status >= 500, [
+        $root = [
             'http.request.method' => $request->method(),
             'http.route' => $route,
             'http.response.status_code' => (string) $status,
-        ])];
+            'argos.steps' => (string) json_encode(
+                $this->summary($groups, min($coveredMs, ($end - $start) / 1000)),
+                JSON_INVALID_UTF8_SUBSTITUTE
+            ),
+        ];
+        if (stripos((string) $request->userAgent(), 'Google-Cloud-Scheduler') !== false) {
+            $root['argos.trigger'] = 'scheduler';
+        }
+        $spans = [$this->span($traceId, $rootId, null, $request->method().' '.$route, 2, $start, $end, $status >= 500, $root)];
         foreach ($steps as $step) {
             if (isset($step['attributes']['db.statement'])) {
                 $step['attributes']['db.statement'] = Sanitizer::sql($step['attributes']['db.statement'], $step['attributes']['db.system'], self::SQL_MAX);
@@ -100,9 +167,18 @@ final class TracesCollector implements Collector, ObservesRequests
     }
 
     /** @param  array<string, string>  $attributes  A step is reported when it ends, so it started that long ago. */
-    private function step(string $name, float $milliseconds, bool $failed, array $attributes): void
+    private function step(string $name, float $milliseconds, bool $failed, array $attributes, ?string $kind = null): void
     {
-        if ($this->start === null || count($this->steps) >= self::MAX_STEPS) {
+        if ($this->start === null) {
+            return;
+        }
+        $wrapper = $kind !== null;
+        $kind = $kind ?? (isset($attributes['db.statement']) ? 'db' : 'http');
+        $this->count($kind, $kind === 'db' ? $attributes['db.statement'] : $name, $attributes['db.system'] ?? '', $milliseconds, $failed);
+        if ($this->open === []) {
+            $this->coveredMs += $milliseconds;
+        }
+        if (count($this->steps) >= self::MAX_STEPS + ($wrapper ? self::MAX_WRAPPERS : 0)) {
             return;
         }
         $end = self::now();
@@ -112,6 +188,59 @@ final class TracesCollector implements Collector, ObservesRequests
             'end' => $end,
             'failed' => $failed,
             'attributes' => $attributes,
+        ];
+    }
+
+    private function count(string $kind, string $name, string $system, float $milliseconds, bool $failed): void
+    {
+        $key = $kind.' '.$name;
+        if (! isset($this->groups[$key]) && count($this->groups) >= self::MAX_GROUPS) {
+            $key = $kind = $name = 'other';
+        }
+        $group = $this->groups[$key] ?? ['kind' => $kind, 'name' => $name, 'system' => $system, 'count' => 0, 'totalMs' => 0.0, 'maxMs' => 0.0, 'errors' => 0];
+        $group['count']++;
+        $group['totalMs'] += $milliseconds;
+        $group['maxMs'] = max($group['maxMs'], $milliseconds);
+        $group['errors'] += $failed ? 1 : 0;
+        $this->groups[$key] = $group;
+    }
+
+    /**
+     * The costliest groups, with statements cleaned and merged; the rest add up.
+     *
+     * @param  array<string, array<string, mixed>>  $raw
+     * @return array<string, mixed>
+     */
+    private function summary(array $raw, float $coveredMs): array
+    {
+        $groups = [];
+        foreach ($raw as $group) {
+            if ($group['kind'] === 'db') {
+                $group['name'] = Sanitizer::sql($group['name'], $group['system'], self::SQL_MAX);
+            }
+            unset($group['system']);
+            $key = $group['kind'].' '.$group['name'];
+            if (isset($groups[$key])) {
+                $group['count'] += $groups[$key]['count'];
+                $group['totalMs'] += $groups[$key]['totalMs'];
+                $group['maxMs'] = max($group['maxMs'], $groups[$key]['maxMs']);
+                $group['errors'] += $groups[$key]['errors'];
+            }
+            $groups[$key] = $group;
+        }
+        usort($groups, fn (array $a, array $b) => $b['totalMs'] <=> $a['totalMs']);
+        $rest = array_slice($groups, self::SENT_GROUPS);
+
+        return [
+            'groups' => array_map(function (array $group): array {
+                $group['totalMs'] = round($group['totalMs'], 2);
+                $group['maxMs'] = round($group['maxMs'], 2);
+
+                return $group;
+            }, array_slice($groups, 0, self::SENT_GROUPS)),
+            'otherCount' => array_sum(array_column($rest, 'count')),
+            'otherMs' => round(array_sum(array_column($rest, 'totalMs')), 2),
+            'coveredMs' => round($coveredMs, 2),
         ];
     }
 
