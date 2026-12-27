@@ -65,6 +65,7 @@ final class ErrorsCollector implements Collector
                 'context' => $this->context($argos, $route === null ? null : $request),
                 'environment' => mb_substr((string) $argos->config('environment'), 0, 100),
                 'release' => mb_substr((string) $argos->config('release'), 0, 100),
+                'traceId' => $argos->trace()->traceId(),
             ]));
         });
         $this->reporting = false;

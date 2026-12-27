@@ -8,7 +8,7 @@ use Argos\Core\Sanitizer;
 final class ErrorPayload
 {
     /**
-     * @param  array<string, mixed>  $extra  route, method, statusCode, userId, environment, release, context
+     * @param  array<string, mixed>  $extra  route, method, statusCode, userId, environment, release, context, traceId
      * @return array<string, mixed>
      */
     public static function fromThrowable(\Throwable $e, string $basePath, array $extra): array

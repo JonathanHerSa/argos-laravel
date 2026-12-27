@@ -35,7 +35,7 @@ class CollectorsTest extends TestCase
         $e = $errors[0];
         $this->assertSame([], array_diff(array_keys($e), [
             'level', 'message', 'platform', 'exceptionClass', 'file', 'line', 'stack', 'statusCode',
-            'environment', 'release', 'occurredAt', 'route', 'method', 'userId', 'context',
+            'environment', 'release', 'occurredAt', 'route', 'method', 'userId', 'context', 'traceId',
         ]));
         $this->assertSame(['error', 'laravel', '/boom/:id', 'GET', '4821'], [$e['level'], $e['platform'], $e['route'], $e['method'], $e['userId']]);
         $this->assertStringNotContainsString('ana@example.com', json_encode($e));

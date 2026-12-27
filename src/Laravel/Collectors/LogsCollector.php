@@ -58,6 +58,11 @@ final class LogsCollector implements Collector, Dispatches
                 'message' => Sanitizer::message((string) $event->message),
                 'at' => gmdate('Y-m-d\TH:i:s\Z'),
             ];
+            $traceId = $this->argos->trace()->traceId();
+            if ($traceId !== null) {
+                $record['traceId'] = $traceId;
+                $record['spanId'] = $this->argos->trace()->spanId();
+            }
             $attributes = $this->attributes((array) $event->context);
             if ($attributes !== []) {
                 $record['attributes'] = $attributes;

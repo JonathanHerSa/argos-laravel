@@ -3,10 +3,12 @@
 namespace Argos\Laravel\Collectors;
 
 use Argos\Core\Sanitizer;
+use Argos\Core\TraceContext;
 use Argos\Laravel\Argos;
 use Argos\Laravel\Contracts\Collector;
 use Argos\Laravel\Contracts\MeasuresSteps;
 use Argos\Laravel\Contracts\ObservesRequests;
+use Argos\Laravel\Http\TracePropagation;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
@@ -75,7 +77,7 @@ final class TracesCollector implements Collector, ObservesRequests, MeasuresStep
                     'http.request.method' => $event->request->method(),
                     'server.address' => $host,
                     'http.response.status_code' => (string) $status,
-                ]);
+                ], null, $event->response->header(TracePropagation::SPAN_HEADER) ?: null);
             });
         });
         $events->listen(JobProcessing::class, function (JobProcessing $event): void {
@@ -132,17 +134,21 @@ final class TracesCollector implements Collector, ObservesRequests, MeasuresStep
             return;
         }
 
+        $trace = $this->argos->trace();
+        $traceId = $trace->traceId();
+        $rootId = $trace->spanId();
         $end = self::now();
         $status = $response->getStatusCode();
+        if ($traceId === null || $rootId === null) {
+            return;
+        }
         if ($status < 500
             && ($end - $start) / 1000 < (float) ($this->argos->config('collectors.traces.slow_ms'))
-            && mt_rand() / mt_getrandmax() >= (float) ($this->argos->config('collectors.traces.sample_rate'))
+            && ! TraceContext::sampled($traceId, (float) $this->argos->config('collectors.traces.sample_rate'))
         ) {
             return;
         }
 
-        $traceId = bin2hex(random_bytes(16));
-        $rootId = bin2hex(random_bytes(8));
         $root = [
             'http.request.method' => $request->method(),
             'http.route' => $route,
@@ -155,19 +161,19 @@ final class TracesCollector implements Collector, ObservesRequests, MeasuresStep
         if (stripos((string) $request->userAgent(), 'Google-Cloud-Scheduler') !== false) {
             $root['argos.trigger'] = 'scheduler';
         }
-        $spans = [$this->span($traceId, $rootId, null, $request->method().' '.$route, 2, $start, $end, $status >= 500, $root)];
+        $spans = [$this->span($traceId, $rootId, $trace->parentSpanId(), $request->method().' '.$route, 2, $start, $end, $status >= 500, $root)];
         foreach ($steps as $step) {
             if (isset($step['attributes']['db.statement'])) {
                 $step['attributes']['db.statement'] = Sanitizer::sql($step['attributes']['db.statement'], $step['attributes']['db.system'], self::SQL_MAX);
             }
-            $spans[] = $this->span($traceId, bin2hex(random_bytes(8)), $rootId, $step['name'], 3, $step['start'], $step['end'], $step['failed'], $step['attributes']);
+            $spans[] = $this->span($traceId, $step['id'] ?? TraceContext::newSpanId(), $rootId, $step['name'], 3, $step['start'], $step['end'], $step['failed'], $step['attributes']);
         }
 
         $this->argos->send('otlp/v1/traces', ['resourceSpans' => [['scopeSpans' => [['spans' => $spans]]]]]);
     }
 
     /** @param  array<string, string>  $attributes  A step is reported when it ends, so it started that long ago. */
-    private function step(string $name, float $milliseconds, bool $failed, array $attributes, ?string $kind = null): void
+    private function step(string $name, float $milliseconds, bool $failed, array $attributes, ?string $kind = null, ?string $id = null): void
     {
         if ($this->start === null) {
             return;
@@ -183,6 +189,7 @@ final class TracesCollector implements Collector, ObservesRequests, MeasuresStep
         }
         $end = self::now();
         $this->steps[] = [
+            'id' => $id,
             'name' => $name,
             'start' => max($this->start, $end - (int) ($milliseconds * 1000)),
             'end' => $end,

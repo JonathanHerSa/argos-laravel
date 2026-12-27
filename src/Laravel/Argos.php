@@ -8,13 +8,19 @@ use Argos\Core\Client;
 use Argos\Core\Outbox;
 use Argos\Core\Payload\SecurityEvent;
 use Argos\Core\Sanitizer;
+use Argos\Core\TraceContext;
 use Argos\Laravel\Contracts\Collector;
 use Argos\Laravel\Contracts\Dispatches;
 use Argos\Laravel\Contracts\Flushes;
 use Argos\Laravel\Contracts\MeasuresSteps;
 use Argos\Laravel\Contracts\ObservesRequests;
+use Argos\Laravel\Http\TracePropagation;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Routing\Route;
 
 /** What collectors and the app talk to. Every public method is safe to call: it never throws. */
@@ -27,9 +33,17 @@ final class Argos
 
     private bool $active = false;
 
+    private TraceContext $trace;
+
     public function __construct(Application $app)
     {
         $this->app = $app;
+        $this->trace = new TraceContext();
+    }
+
+    public function trace(): TraceContext
+    {
+        return $this->trace;
     }
 
     public function enabled(): bool
@@ -41,6 +55,8 @@ final class Argos
     public function boot(bool $alongside = false): void
     {
         $this->active = true;
+        // Before the collectors, so their listeners already find the ids.
+        $this->safely(fn () => $this->traceWork());
         foreach ((array) $this->config('collectors') as $options) {
             $this->safely(function () use ($options, $alongside): void {
                 if (! is_array($options) || empty($options['enabled']) || empty($options['class'])) {
@@ -54,6 +70,23 @@ final class Argos
                 $this->collectors[] = $collector;
             });
         }
+    }
+
+    /** Gives each request and job its ids, whether or not traces are sent, and passes them on. */
+    private function traceWork(): void
+    {
+        $events = $this->app['events'];
+        $events->listen(JobProcessing::class, function (): void {
+            $this->safely(fn () => $this->trace->startJob());
+        });
+        $events->listen([JobProcessed::class, JobExceptionOccurred::class], function ($event): void {
+            $this->safely(fn () => $this->trace->endJob($event instanceof JobExceptionOccurred));
+        });
+        // A worker is about to take the next job.
+        $events->listen(Looping::class, function (): void {
+            $this->safely(fn () => $this->trace->reset());
+        });
+        TracePropagation::register($this);
     }
 
     public function app(): Application
@@ -151,6 +184,7 @@ final class Argos
 
     public function requestStarted(Request $request): void
     {
+        $this->safely(fn () => $this->trace->startRequest($request->headers->get('traceparent')));
         foreach ($this->collectors as $collector) {
             if ($collector instanceof ObservesRequests) {
                 $this->safely(fn () => $collector->requestStarted($request));

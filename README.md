@@ -107,6 +107,14 @@ Cambios de roles o permisos no se pueden detectar solos. Si quiere reportarlos, 
 
 Como mucho una cada 30 minutos por persona, navegador y red. Antes de encenderla, el aviso de privacidad debe mencionarla. Cuentan las sesiones con cookie; los tokens de API solo si su nombre o habilidad está en `collectors.heartbeat.token_names` / `token_abilities`. Agregue a `collectors.heartbeat.ignore` las rutas que se refrescan solas o que no deben dejar rastro.
 
+## Trazas entre servicios
+
+Cada petición y trabajo en cola tiene un `traceId` (W3C), aunque las trazas estén apagadas. Si la petición entrante trae un `traceparent` válido se continúa; las llamadas hechas con el cliente `Http` de Laravel lo llevan puesto (sin reemplazar uno que ya venga), y errores y logs incluyen `traceId`. El paquete debe estar encendido (`ARGOS_URL` y `ARGOS_INGEST_TOKEN`).
+
+Las trazas se envían con `ARGOS_TRACES=true`: siempre las peticiones fallidas y las lentas (`ARGOS_TRACES_SLOW_MS`, 500) y del resto la fracción `ARGOS_TRACES_SAMPLE_RATE` (0.05, en pasos de 0.01), decidida a partir del `traceId` para que todos los servicios coincidan.
+
+No se propaga en clientes HTTP propios (Guzzle directo, cURL, SDKs). Los trabajos en cola empiezan una traza nueva y no envían spans.
+
 ## Operación
 
 - Lo que Argos no recibe se guarda una hora (hasta 100 mensajes) y se reintenta con `argos:flush` o con el siguiente envío que sí funcione. Si Argos lo recibió pero tardó en contestar, el reintento puede contarlo dos veces.
