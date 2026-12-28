@@ -14,6 +14,7 @@ use Argos\Laravel\Contracts\Dispatches;
 use Argos\Laravel\Contracts\Flushes;
 use Argos\Laravel\Contracts\MeasuresSteps;
 use Argos\Laravel\Contracts\ObservesRequests;
+use Argos\Laravel\Contracts\RecordsMetrics;
 use Argos\Laravel\Http\TracePropagation;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -222,6 +223,52 @@ final class Argos
         } finally {
             foreach ($measurers as $collector) {
                 $this->safely(fn () => $collector->end($failed));
+            }
+        }
+    }
+
+    /**
+     * Adds to a counter.
+     *
+     * @param  int|float  $value
+     * @param  array<string, scalar>  $attributes  few possible values, never ids or e-mails
+     */
+    public function count(string $name, $value = 1, array $attributes = []): void
+    {
+        $this->metric('count', $name, $value, $attributes);
+    }
+
+    /**
+     * A reading; the last one before sending wins.
+     *
+     * @param  int|float  $value
+     * @param  array<string, scalar>  $attributes
+     */
+    public function gauge(string $name, $value, array $attributes = []): void
+    {
+        $this->metric('gauge', $name, $value, $attributes);
+    }
+
+    /**
+     * A duration, summarised as `<name>.count`, `.p50` and `.p95`.
+     *
+     * @param  int|float  $milliseconds
+     * @param  array<string, scalar>  $attributes
+     */
+    public function timing(string $name, $milliseconds, array $attributes = []): void
+    {
+        $this->metric('timing', $name, $milliseconds, $attributes);
+    }
+
+    /**
+     * @param  mixed  $value
+     * @param  array<mixed>  $attributes
+     */
+    private function metric(string $type, string $name, $value, array $attributes): void
+    {
+        foreach ($this->collectors as $collector) {
+            if ($collector instanceof RecordsMetrics) {
+                $this->safely(fn () => $collector->record($type, $name, $value, $attributes));
             }
         }
     }

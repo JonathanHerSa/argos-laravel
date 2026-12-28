@@ -4,6 +4,7 @@ use Argos\Laravel\Collectors\ErrorsCollector;
 use Argos\Laravel\Collectors\HeartbeatCollector;
 use Argos\Laravel\Collectors\JobsCollector;
 use Argos\Laravel\Collectors\LogsCollector;
+use Argos\Laravel\Collectors\MetricsCollector;
 use Argos\Laravel\Collectors\PerformanceCollector;
 use Argos\Laravel\Collectors\SecurityCollector;
 use Argos\Laravel\Collectors\SlowQueriesCollector;
@@ -49,6 +50,13 @@ return [
             'class' => LogsCollector::class,
             'enabled' => env('ARGOS_LOGS', true),
             'level' => env('ARGOS_LOGS_LEVEL', 'warning'),
+        ],
+        // Métricas propias: Argos::count(), gauge() y timing().
+        'metrics' => [
+            'class' => MetricsCollector::class,
+            'alongside' => true,           // ningún emisor hecho a mano las manda
+            'enabled' => env('ARGOS_METRICS', true),
+            'max_series' => 100,           // por petición, trabajo o comando
         ],
         'performance' => [
             'class' => PerformanceCollector::class,

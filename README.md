@@ -15,7 +15,7 @@ Declara el repositorio en el `composer.json` de la aplicación:
 ```
 
 ```bash
-composer require t3zcadev/argos-laravel:^0.1
+composer require t3zcadev/argos-laravel:^0.7
 ```
 
 ```bash
@@ -53,6 +53,7 @@ Requiere las extensiones `curl`, `json` y `mbstring`. Un Laravel mayor nuevo req
 | `ARGOS_ENVIRONMENT` | `APP_ENV` | Argos solo alerta `production` |
 | `ARGOS_RELEASE` | `K_REVISION` | Versión desplegada |
 | `ARGOS_ERRORS` | `true` | Errores |
+| `ARGOS_METRICS` | `true` | Métricas propias |
 | `ARGOS_LOGS` / `ARGOS_LOGS_LEVEL` | `true` / `warning` | Líneas de log desde ese nivel |
 | `ARGOS_PERFORMANCE` | `true` | Rendimiento |
 | `ARGOS_PERF_SAMPLE_RATE` | `0.25` | Fracción de peticiones medidas (0 a 1) |
@@ -85,6 +86,7 @@ Deje en el archivo publicado solo lo que cambie: lo que falte toma el valor del 
 | Logs | Mensajes desde `warning`, limpios, en lotes al terminar la petición, el trabajo o el comando |
 | Rendimiento | Resumen por ruta y hora: con la primera petición de la hora siguiente o con `argos:flush` |
 | Consultas lentas | SQL sin valores, al terminar la petición |
+| Métricas propias | Lo que la aplicación reporte, al terminar la petición, el trabajo o el comando |
 | Trazas (`ARGOS_TRACES=true`) | Pasos de las peticiones que fallan, las lentas y un 5 % del resto: consultas sin valores, llamadas salientes (solo método, anfitrión y código), trabajos (también los de la cola `sync`, como los avisos en vivo) y correos. El resumen cuenta todos los pasos; en detalle viajan los primeros 100 |
 | Tareas programadas | Inicio, éxito y fallo de las tareas del scheduler de Laravel (con su cron) y de las llamadas de Cloud Scheduler (`METHOD /ruta`; su horario se define en Argos). `ARGOS_JOBS=false` lo apaga. Desde 0.5.0; requiere Argos con `/ingest/jobs` |
 | Seguridad | En un lote al terminar la petición; si Argos no responde, se guarda y se reintenta con `argos:flush` |
@@ -106,6 +108,34 @@ Cambios de roles o permisos no se pueden detectar solos. Si quiere reportarlos, 
 ### Señal de actividad
 
 Como mucho una cada 30 minutos por persona, navegador y red. Antes de encenderla, el aviso de privacidad debe mencionarla. Cuentan las sesiones con cookie; los tokens de API solo si su nombre o habilidad está en `collectors.heartbeat.token_names` / `token_abilities`. Agregue a `collectors.heartbeat.ignore` las rutas que se refrescan solas o que no deben dejar rastro.
+
+## Métricas propias
+
+```php
+use Argos\Laravel\Facades\Argos;
+
+Argos::count('pedidos.creados');                          // suma; el valor por omisión es 1
+Argos::gauge('cola.pendientes', 12, ['cola' => 'correo']); // se queda con el último valor
+Argos::timing('pdf.generar', $milisegundos);              // pdf.generar.count, .p50 y .p95 (ms)
+```
+
+PHP-FPM no conserva memoria entre peticiones, así que lo acumulado sale al terminar cada petición, trabajo o comando
+(un envío más a `/ingest/metrics` por cada uno que reporte algo). Un comando que no termina envía además cada 60
+segundos, al siguiente dato que reporte.
+
+- `count` es exacto: Argos suma lo de todas las peticiones.
+- `gauge` es el último valor de cada petición; Argos promedia los que lleguen en el mismo tramo de 5 minutos.
+- `.p50` y `.p95` se calculan **solo con las llamadas de esa petición o trabajo**, no de todo el tráfico. Con una
+  sola llamada ambos valen lo que tardó. Lo que Argos dibuja es el promedio de esos percentiles (y su mínimo y
+  máximo), sin ponderar por número de llamadas: no es el percentil 95 del sistema. La latencia por ruta ya viene en
+  la señal de rendimiento.
+
+El nombre empieza con letra y solo lleva letras ASCII, números, `_`, `.`, `-` y `/` (hasta 120; en `timing`, 114).
+Las etiquetas son un arreglo asociativo de texto, número o booleano, hasta 8; úsalas con pocos valores posibles, nunca
+ids ni correos. Se guardan hasta 100 series distintas (nombre y etiquetas) por petición o trabajo
+(`collectors.metrics.max_series`); lo que sobra o no cumple se descarta. Argos además limita las series por sistema.
+
+Requiere Argos con `/ingest/metrics`.
 
 ## Trazas entre servicios
 
@@ -165,7 +195,7 @@ La versión del SDK viaja solo en cabeceras: `User-Agent: argos-laravel/<versió
 
 ## Migrar desde un emisor copiado a mano
 
-Mientras existan `App\Services\Argos\ArgosClient`, `App\Support\Argos\ArgosClient` o `App\Support\Argos`, **el paquete solo manda trazas** (lo demás lo sigue mandando ese emisor) para no reportar dos veces. Así se pueden
+Mientras existan `App\Services\Argos\ArgosClient`, `App\Support\Argos\ArgosClient` o `App\Support\Argos`, **el paquete solo manda trazas, tareas programadas y métricas propias** (lo demás lo sigue mandando ese emisor) para no reportar dos veces. Así se pueden
 sumar las trazas sin tocar lo que ya funciona: instala el paquete y define `ARGOS_TRACES=true`. Para reemplazar el
 emisor, en un mismo cambio:
 

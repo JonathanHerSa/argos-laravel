@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.7.0 - 2026-12-27
+
+- Métricas propias: `Argos::count()`, `gauge()` y `timing()`, enviadas al terminar la petición, el trabajo o el comando a `/ingest/metrics`. `ARGOS_METRICS=false` las apaga.
+- Si la cola de reintento se llena, las métricas más antiguas se descartan antes que errores y logs.
+
 ## 0.6.0 - 2026-12-27
 
 - Propagación W3C `traceparent`: cada petición y trabajo tiene `traceId`; se continúa el de la petición entrante y se añade a las llamadas del cliente Http de Laravel.

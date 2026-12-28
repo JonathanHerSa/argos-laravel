@@ -13,6 +13,9 @@ class DisabledTest extends TestCase
     {
         $this->assertFalse($this->app->make(Kernel::class)->hasMiddleware(ArgosMiddleware::class));
         report(new \RuntimeException('x'));
+        \Argos\Laravel\Facades\Argos::count('a');
+        \Argos\Laravel\Facades\Argos::gauge('a', 1);
+        \Argos\Laravel\Facades\Argos::timing('a', 1);
         app()->terminate();
         $this->assertSame([], $this->argos->sent);
     }

@@ -5,7 +5,7 @@ namespace Argos\Core\Buffer;
 use Argos\Core\Client;
 use Argos\Core\Store;
 
-/** What Argos did not receive, kept for an hour to try again: errors, logs, traces and slow queries. */
+/** What Argos did not receive, kept for an hour to try again: errors, logs, traces, slow queries and metrics. */
 final class MessageBuffer
 {
     private const KEY = 'argos:messages';
@@ -28,7 +28,18 @@ final class MessageBuffer
         try {
             $this->store->locked(self::KEY, function () use ($messages): void {
                 $all = array_merge((array) $this->store->get(self::KEY), $messages);
-                $this->store->put(self::KEY, array_slice($all, -$this->max), self::TTL);
+                // When full, the oldest metrics go first: one batch per request must not push errors out.
+                $excess = count($all) - $this->max;
+                foreach ($all as $i => $message) {
+                    if ($excess <= 0) {
+                        break;
+                    }
+                    if ($message[0] === 'metrics') {
+                        unset($all[$i]);
+                        $excess--;
+                    }
+                }
+                $this->store->put(self::KEY, array_slice(array_values($all), -$this->max), self::TTL);
             });
         } catch (\Throwable $e) {
         }
