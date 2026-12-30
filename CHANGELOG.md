@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.8.2 - 2026-12-30
+
+- `securityEvent()` también deja rastro en el log de depuración cuando se descarta por no haber una petición HTTP activa en ese momento (antes se perdía en silencio igual que el caso de la IP).
+
 ## 0.8.1 - 2026-12-30
 
 - Cuando un evento de seguridad se descarta por no tener IP pública, o cuando algo del paquete falla y queda en silencio (nunca rompe la aplicación), ahora queda un registro en el log de depuración de la aplicación. Antes no quedaba ningún rastro.

@@ -125,8 +125,13 @@ final class Argos
     public function securityEvent(string $type, $userId = null, ?int $statusCode = null, ?string $detail = null, ?Request $request = null): void
     {
         $this->safely(function () use ($type, $userId, $statusCode, $detail, $request): void {
+            if (! $this->active) {
+                return;
+            }
             $request = $request ?? $this->request();
-            if (! $this->active || $request === null) {
+            if ($request === null) {
+                $this->debugLog("argos-laravel dropped a '{$type}' event: no current request to read.");
+
                 return;
             }
             $ip = $this->clientIp($request);
