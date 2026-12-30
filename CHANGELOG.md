@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.8.1 - 2026-12-30
+
+- Cuando un evento de seguridad se descarta por no tener IP pública, o cuando algo del paquete falla y queda en silencio (nunca rompe la aplicación), ahora queda un registro en el log de depuración de la aplicación. Antes no quedaba ningún rastro.
+
 ## 0.8.0 - 2026-12-30
 
 - En Cloud Run, los eventos de seguridad llevan la IP del visitante aunque la aplicación no confíe en el proxy (última entrada de `X-Forwarded-For`, `ARGOS_CLIENT_IP_HOPS`). Sin una IP pública el evento no se envía.

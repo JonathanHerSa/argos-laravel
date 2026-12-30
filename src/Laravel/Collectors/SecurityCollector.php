@@ -106,6 +106,8 @@ final class SecurityCollector implements Collector, ObservesRequests
             );
             if ($event !== null) {
                 $this->argos->app()->make(Outbox::class)->event($event);
+            } else {
+                $this->argos->debugLog("argos-laravel dropped a 'suspicious_request' event: no public ip at hop {$this->argos->config('client_ip_hops')} of X-Forwarded-For.");
             }
         }
 

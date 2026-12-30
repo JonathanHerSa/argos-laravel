@@ -3,6 +3,7 @@
 namespace Argos\Tests\Laravel;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ClientIpTest extends TestCase
 {
@@ -52,6 +53,25 @@ class ClientIpTest extends TestCase
         foreach ([null, '', 'unknown', '203.0.113.57, 10.0.0.8', '203.0.113.57, 169.254.8.1'] as $forwarded) {
             $this->assertSame([], $this->reported($forwarded), (string) $forwarded);
         }
+    }
+
+    public function test_when_dropped_it_says_so_in_the_debug_log(): void
+    {
+        putenv('K_SERVICE=app');
+
+        $messages = [];
+        Log::listen(function ($event) use (&$messages) { $messages[] = $event->message; });
+
+        $this->reported('203.0.113.57, 10.0.0.8');
+
+        $this->assertContains(
+            "argos-laravel dropped a 'forbidden' event: no public ip at hop 1 of X-Forwarded-For.",
+            $messages
+        );
+        $this->assertContains(
+            "argos-laravel dropped a 'suspicious_request' event: no public ip at hop 1 of X-Forwarded-For.",
+            $messages
+        );
     }
 
     public function test_hops_skip_a_load_balancer_and_zero_turns_it_off(): void

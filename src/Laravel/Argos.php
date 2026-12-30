@@ -129,9 +129,12 @@ final class Argos
             if (! $this->active || $request === null) {
                 return;
             }
-            $event = SecurityEvent::make($type, $this->clientIp($request), $userId, $request->userAgent(), $this->route($request), $statusCode, $detail);
+            $ip = $this->clientIp($request);
+            $event = SecurityEvent::make($type, $ip, $userId, $request->userAgent(), $this->route($request), $statusCode, $detail);
             if ($event !== null) {
                 $this->app->make(Outbox::class)->event($event);
+            } elseif ($ip === null) {
+                $this->debugLog("argos-laravel dropped a '{$type}' event: no public ip at hop {$this->config('client_ip_hops')} of X-Forwarded-For.");
             }
         });
     }
@@ -331,7 +334,21 @@ final class Argos
         try {
             $callback();
         } catch (\Throwable $e) {
-            // Telemetry must never break the host app.
+            // Telemetry must never break the host app: never rethrow, never bubble the error. A debug log
+            // only, so a swallowed failure can still be found without guessing at it from the outside.
+            $this->debugLog('argos-laravel swallowed an error: '.$e->getMessage());
+        }
+    }
+
+    /** Never throws; `safely()` protects the caller even when logging itself is misconfigured. */
+    public function debugLog(string $message): void
+    {
+        try {
+            if ($this->app->bound('log')) {
+                $this->app->make('log')->debug($message);
+            }
+        } catch (\Throwable $e) {
+            // ignored on purpose
         }
     }
 }
