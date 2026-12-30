@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.8.3 - 2026-12-30
+
+- `securityEvent()` deja rastro en el log de depuración también cuando el SDK está inactivo (antes se perdía en silencio, a diferencia de `suspicious_request`, que no pasa por esa comprobación).
+
 ## 0.8.2 - 2026-12-30
 
 - `securityEvent()` también deja rastro en el log de depuración cuando se descarta por no haber una petición HTTP activa en ese momento (antes se perdía en silencio igual que el caso de la IP).

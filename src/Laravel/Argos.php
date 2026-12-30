@@ -126,6 +126,8 @@ final class Argos
     {
         $this->safely(function () use ($type, $userId, $statusCode, $detail, $request): void {
             if (! $this->active) {
+                $this->debugLog("argos-laravel dropped a '{$type}' event: the SDK is not active.");
+
                 return;
             }
             $request = $request ?? $this->request();
