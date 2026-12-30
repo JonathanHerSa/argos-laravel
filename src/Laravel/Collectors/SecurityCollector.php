@@ -36,6 +36,7 @@ final class SecurityCollector implements Collector, ObservesRequests
             $argos->securityEvent('login_success', $argos->userIdOf($e->user));
         });
         $events->listen(Failed::class, function (Failed $e) use ($argos): void {
+            $argos->debugLog('argos-laravel: Failed event received, reporting login_failed.');
             $this->loginFailed = true;
             $argos->securityEvent('login_failed', $argos->userIdOf($e->user), 401);
         });
