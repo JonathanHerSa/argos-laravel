@@ -29,6 +29,10 @@ return [
     'log_channel' => env('ARGOS_LOG_CHANNEL'),
     'schedule' => env('ARGOS_SCHEDULE', true),  // programa argos:flush cada minuto
 
+    // Solo en Cloud Run (K_SERVICE): posición de la IP del visitante contada desde el final de X-Forwarded-For.
+    // 1 = sin nada delante; 2 = detrás de un balanceador; 0 = usar la de la petición.
+    'client_ip_hops' => env('ARGOS_CLIENT_IP_HOPS', 1),
+
     // Atributo del usuario que se manda como id (vacío = getAuthIdentifier()).
     'user_id_attribute' => env('ARGOS_USER_ID_ATTRIBUTE'),
 
@@ -91,6 +95,9 @@ return [
             'enabled' => env('ARGOS_SECURITY', true),
             'password_reset' => env('ARGOS_SECURITY_PASSWORD_RESET', false),
             'denied_per_minute' => env('ARGOS_SECURITY_DENIED_PER_MINUTE', 30),
+            // Escaneos e intentos de inyección (`suspicious_request`). Requiere un Argos que conozca el tipo.
+            'suspicious' => env('ARGOS_SECURITY_SUSPICIOUS', true),
+            'suspicious_per_minute' => env('ARGOS_SECURITY_SUSPICIOUS_PER_MINUTE', 30),
         ],
         // Señal de actividad. El aviso de privacidad debe mencionarla antes de encenderla.
         'heartbeat' => [

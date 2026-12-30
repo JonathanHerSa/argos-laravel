@@ -43,7 +43,7 @@ final class HeartbeatCollector implements Collector, ObservesRequests
         }
 
         $store = $this->argos->app()->make(Store::class);
-        $network = (string) Sanitizer::ip($request->ip());
+        $network = (string) Sanitizer::ip($this->argos->clientIp($request));
         $networkKey = 'argos:beat:network:'.$id;
         $previous = $store->get($networkKey);
         // Partial reloads are automatic, unless they come from a new network (the header is client controlled).

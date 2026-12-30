@@ -7,7 +7,7 @@ use Argos\Core\Sanitizer;
 /** One item of `POST /ingest/security`. */
 final class SecurityEvent
 {
-    public const TYPES = ['login_success', 'login_failed', 'permission_changed', 'forbidden', 'unauthorized', 'ip_changed', 'session_started', 'session_active'];
+    public const TYPES = ['login_success', 'login_failed', 'permission_changed', 'forbidden', 'unauthorized', 'ip_changed', 'session_started', 'session_active', 'suspicious_request'];
 
     /**
      * @param  mixed  $userId

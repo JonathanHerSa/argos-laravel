@@ -15,7 +15,7 @@ Declara el repositorio en el `composer.json` de la aplicación:
 ```
 
 ```bash
-composer require t3zcadev/argos-laravel:^0.7
+composer require t3zcadev/argos-laravel:^0.8
 ```
 
 ```bash
@@ -62,8 +62,11 @@ Requiere las extensiones `curl`, `json` y `mbstring`. Un Laravel mayor nuevo req
 | `ARGOS_SLOW_QUERY_PER_MINUTE` | `20` | Tope por minuto |
 | `ARGOS_SECURITY` | `true` | Inicios de sesión, bloqueos, 401 y 403 |
 | `ARGOS_SECURITY_DENIED_PER_MINUTE` | `30` | Tope de eventos 401/403 |
+| `ARGOS_SECURITY_SUSPICIOUS` | `true` | Escaneos e intentos de inyección (`suspicious_request`) |
+| `ARGOS_SECURITY_SUSPICIOUS_PER_MINUTE` | `30` | Tope de esos eventos |
 | `ARGOS_SECURITY_PASSWORD_RESET` | `false` | Mandar restablecimientos como cambio de permisos |
 | `ARGOS_SECURITY_HEARTBEAT` | `false` | Señal de actividad `session_active` |
+| `ARGOS_CLIENT_IP_HOPS` | `1` | Solo en Cloud Run: entrada de `X-Forwarded-For`, contada desde el final, que lleva la IP del visitante (`0` = la de la petición) |
 | `ARGOS_USER_ID_ATTRIBUTE` | (vacío) | Atributo del usuario a usar como id |
 | `ARGOS_CACHE_STORE` | (vacío) | Almacén de caché |
 | `ARGOS_LOG_CHANNEL` | (vacío) | Canal de los avisos del emisor |
@@ -109,6 +112,14 @@ Cambios de roles o permisos no se pueden detectar solos. Si quiere reportarlos, 
 
 Como mucho una cada 30 minutos por persona, navegador y red. Antes de encenderla, el aviso de privacidad debe mencionarla. Cuentan las sesiones con cookie; los tokens de API solo si su nombre o habilidad está en `collectors.heartbeat.token_names` / `token_abilities`. Agregue a `collectors.heartbeat.ignore` las rutas que se refrescan solas o que no deben dejar rastro.
 
+### Escaneos e inyecciones
+
+Se manda `suspicious_request` cuando ninguna ruta coincide y la dirección es de escáner (`/.env`, `/.git/`, `/.aws/`, WordPress, phpunit, phpMyAdmin, cualquier `.php`), o cuando la ruta o la query traen un intento evidente (`..` en la ruta, `union select`, `<script`, `${jndi:`). Un 404 o un error de validación normales no cuentan. Solo viajan la red, el estado y la plantilla de la ruta (o el nombre de lo que se buscaba).
+
+Si nginx entrega los `.php` a PHP-FPM sin comprobar que existan, los inexistentes no llegan a Laravel: añada `try_files $uri /index.php?$query_string;` al `location ~ \.php$`.
+
+Requiere un Argos que conozca `suspicious_request`: actualice el servidor antes que el paquete.
+
 ## Métricas propias
 
 ```php
@@ -152,7 +163,8 @@ No se propaga en clientes HTTP propios (Guzzle directo, cURL, SDKs). Los trabajo
 - En plataformas que limitan la CPU fuera de la petición, ese envío puede retrasarse.
 - Con varias instancias use una caché compartida (Redis); con `file` cada instancia acumula lo suyo y el receptor se queda con el último resumen de cada hora.
 - El scheduler es opcional: sin él, los eventos pendientes de reintento y la última hora de rendimiento esperan o caducan (1 y 2 horas).
-- Detrás de un proxy, configure los proxies de confianza de Laravel; si no, la IP reportada es la del proxy.
+- En Cloud Run la IP del visitante se toma de la última entrada de `X-Forwarded-For` (la agrega Google), sin tocar los proxies de confianza. Si no es una IP pública, el evento de seguridad no se envía. Con un balanceador o CDN delante, ajuste `ARGOS_CLIENT_IP_HOPS`: con un valor de menos se reportaría la IP del balanceador y con uno de más, una que el visitante puede falsificar.
+- Fuera de Cloud Run, detrás de un proxy, configure los proxies de confianza de Laravel; si no, la IP reportada es la del proxy.
 - Si la aplicación detiene el reporte de una excepción (`return false` en un `reportable`, o un método `report()` en la excepción), Argos tampoco la recibe.
 
 ## Agregar un colector

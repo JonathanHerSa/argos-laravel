@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.8.0 - 2026-12-30
+
+- En Cloud Run, los eventos de seguridad llevan la IP del visitante aunque la aplicación no confíe en el proxy (última entrada de `X-Forwarded-For`, `ARGOS_CLIENT_IP_HOPS`). Sin una IP pública el evento no se envía.
+- `suspicious_request`: escaneos (rutas que la aplicación no tiene) e intentos de inyección en ruta o query, con tope por minuto. `ARGOS_SECURITY_SUSPICIOUS=false` lo apaga. Requiere que Argos conozca el tipo: actualiza el servidor antes que el paquete.
+
 ## 0.7.0 - 2026-12-27
 
 - Métricas propias: `Argos::count()`, `gauge()` y `timing()`, enviadas al terminar la petición, el trabajo o el comando a `/ingest/metrics`. `ARGOS_METRICS=false` las apaga.

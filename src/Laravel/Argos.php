@@ -129,7 +129,7 @@ final class Argos
             if (! $this->active || $request === null) {
                 return;
             }
-            $event = SecurityEvent::make($type, $request->ip(), $userId, $request->userAgent(), $this->route($request), $statusCode, $detail);
+            $event = SecurityEvent::make($type, $this->clientIp($request), $userId, $request->userAgent(), $this->route($request), $statusCode, $detail);
             if ($event !== null) {
                 $this->app->make(Outbox::class)->event($event);
             }
@@ -145,6 +145,28 @@ final class Argos
     public function request(): ?Request
     {
         return $this->app->bound('request') ? $this->app->make('request') : null;
+    }
+
+    /**
+     * The visitor's address. On Cloud Run `$request->ip()` is Google's front end unless the app trusts it, so it is read
+     * from the end of X-Forwarded-For, where Google appends it; whatever comes before is written by the caller and never
+     * used. `client_ip_hops` counts from that end (0 = use `$request->ip()`). Null when that entry is not a public
+     * address: Argos suspends networks, so no event is better than one that points at the platform.
+     */
+    public function clientIp(Request $request): ?string
+    {
+        $hops = (int) ($this->config('client_ip_hops') ?? 1);
+        if ($hops < 1 || (string) getenv('K_SERVICE') === '') {
+            return $request->ip();
+        }
+        $chain = array_map('trim', explode(',', implode(',', $request->headers->all('x-forwarded-for'))));
+        $ip = filter_var(
+            $chain[count($chain) - $hops] ?? null,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        );
+
+        return $ip === false ? null : $ip;
     }
 
     /** Route template, never the real URL. */
