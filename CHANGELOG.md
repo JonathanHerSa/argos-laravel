@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.8.5 - 2026-12-30
+
+- Se quita el registro temporal de diagnóstico que quedó en la 0.8.4 al recibir el evento `Failed`.
+
 ## 0.8.3 - 2026-12-30
 
 - `securityEvent()` deja rastro en el log de depuración también cuando el SDK está inactivo (antes se perdía en silencio, a diferencia de `suspicious_request`, que no pasa por esa comprobación).
